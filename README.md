@@ -64,3 +64,17 @@ Early-stage development. Not yet production-ready.
 ## License
 
 See the LICENSE file for details.
+## Roadmap
+
+- [x] Booking lookup workflow
+- [x] Workflow documentation
+- [x] Database requirements
+- [x] Database implementation
+- [x] Sample booking data
+- [x] Database function testing
+- [ ] End-to-end n8n integration testing
+- [ ] Booking creation workflow
+- [ ] Booking cancellation workflow
+- [ ] Automated notifications
+- [ ] Business dashboard
+-
