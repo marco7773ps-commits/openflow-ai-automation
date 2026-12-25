@@ -1,0 +1,291 @@
+{
+  "name": "RGC B2 Booking Lookup",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rgc-v3/booking",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "7dab1e3b-2a1a-44df-b250-5cc81d6794d9",
+      "name": "Webhook",
+      "webhookId": "ea321f27-bbc8-4dbc-bff7-6250850d18c9",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "g4M2UCcksK9VIm87",
+          "name": "Header Auth account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $json.body;\n\nconst fail = code => ({\n  json: {\n    valid: false,\n    result: { ok: false, code, data: {} }\n  }\n});\n\nconst hasRoom = v =>\n  v && typeof v === 'object' &&\n  (Object.prototype.hasOwnProperty.call(v, 'room')\n  || Object.values(v).some(hasRoom));\n\nif (!b || Array.isArray(b) || typeof b !== 'object')\n  return fail('INVALID_INPUT');\n\nif (hasRoom(b))\n  return fail('ROOM_NOT_ALLOWED');\n\nif (!Number.isSafeInteger(b.booking_id) || b.booking_id <= 0)\n  return fail('INVALID_BOOKING_ID');\n\nreturn {\n  json: {\n    valid: true,\n    route: 'lookup',\n    payload: {\n      booking_id: b.booking_id\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "0c9fd3d9-0c03-4f7c-be47-6640fb8beafc",
+      "name": "Prepare"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "cf2c3650-32c2-4e91-86fc-03f0e3cac525",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "8f8f8e78-5007-4774-a00c-075c973e6dd5",
+      "name": "Valid"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT soil_demo.get_booking($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json.payload)] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "a5ca4d0e-862b-4ec3-8116-7e025b1e0ab6",
+      "name": "Lookup",
+      "credentials": {
+        "postgres": {
+          "id": "ycudgAMU4szkrz7B",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "573e0ba2-8b97-4416-8b64-20bfbbf44069",
+              "leftValue": "={{ $json.result.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        -192
+      ],
+      "id": "22fb610a-d4f5-4cf4-ab99-60c003993f9b",
+      "name": "Found?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return {json:{httpStatus:503,body:{ok:false,code:'DB_UNAVAILABLE',data:{}}}};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        -48
+      ],
+      "id": "cfe645e1-da3e-466b-9310-235085033743",
+      "name": "DB Error"
+    },
+    {
+      "parameters": {
+        "jsCode": "// All webhook workflows. Never send a raw database exception.\nconst r=$json.result;\nif (typeof r?.ok!=='boolean' || !r.code) throw new Error('Missing result');\nconst bad=['INVALID_INPUT','INVALID_ACTION','INVALID_DATE_OR_TIME','ROOM_NOT_ALLOWED','INVALID_DECISION'];\nconst conflicts=['REQUEST_CONFLICT','SLOT_FULL','SLOT_CLOSED','VENUE_UNAVAILABLE','NOT_PENDING_REVIEW',\n'NOT_CANCELLABLE','NOT_CONFIRMED','NOT_FINISHED','PROVIDER_ID_CONFLICT','PAYMENT_STATE_CONFLICT',\n'NO_ACTIVE_HOLD','HOLD_EXPIRED','ALREADY_PAID','CALL_CONFLICT','OFFSET_CONFLICT'];\nlet status = r.ok ? 200 : bad.includes(r.code) ? 400 :\n r.code.endsWith('_NOT_FOUND') ? 404 : conflicts.includes(r.code) ? 409 :\n r.code==='NO_ACTIVE_ROOM' ? 503 : 422;\nreturn {json:{body:r,httpStatus:status}};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        64
+      ],
+      "id": "34c400c4-6462-4871-aa36-d06b50b58042",
+      "name": "Reply"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.httpStatus }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1392,
+        -128
+      ],
+      "id": "5bc2a5df-8527-4bec-9b36-71b36e3868c5",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare": {
+      "main": [
+        [
+          {
+            "node": "Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid": {
+      "main": [
+        [
+          {
+            "node": "Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup": {
+      "main": [
+        [
+          {
+            "node": "Found?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DB Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Found?": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB Error": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6ed28d2d-3b6a-4da3-8b85-f07659cfa652",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0bac43c84bf306e96e4fe8aab511a888334f03c872538d4a5e869b88c9ba58f9"
+  },
+  "nodeGroups": [],
+  "id": "kVROVUn4pF5BLdtR",
+  "tags": []
+}
